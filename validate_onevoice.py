@@ -2,6 +2,8 @@
 import json
 import argparse
 import sys
+import math
+import re
 from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, timedelta
 
@@ -12,25 +14,25 @@ from datetime import datetime, timedelta
 ONEVOICE_SCHEMA = {
     "session_id": str,
     "session_date": str,
-    "sample_rate": (int, float, str),
+    "sample_rate": (int, float),
     "audio_file_path": str,
     "audio_format": str,
     "session_duration": str,
     "speakers": [
         {
             "speaker_id": str,
-            "gender": str,
+            "gender": (str, type(None)),
             "language": str,
             "native_language": str,
             "accent": str,
-            "age": (int, float, str),
+            "age": (int, float, type(None)),
             "name": str,
             "age_group": str
         }
     ],
     "turns": [
         {
-            "turn_index": (int, str),
+            "turn_index": int,
             "utt_id": str,
             "speaker_id": str,
             "reference_transcript": str,
@@ -43,7 +45,7 @@ ONEVOICE_SCHEMA = {
             "end": str,
             "word_alignments": [
                 {
-                    "word_index": (int, str),
+                    "word_index": int,
                     "word": str,
                     "start": str,
                     "end": str,
@@ -52,15 +54,15 @@ ONEVOICE_SCHEMA = {
                             "phone": str,
                             "start": str,
                             "end": str,
-                            "phone_index": (int, str)
+                            "phone_index": int
                         }
                     ]
                 }
             ],
             "mispronunciations": [
                 {
-                    "word_index": (int, str),
-                    "phone_index": (int, str),
+                    "word_index": int,
+                    "phone_index": int,
                     "target_phone": str,
                     "observed_phone": str,
                     "type": str,
@@ -72,7 +74,7 @@ ONEVOICE_SCHEMA = {
                 {
                     "type": str,
                     "start": str,
-                    "end": str
+                    "end": (str, type(None))
                 }
             ]
         }
@@ -182,7 +184,119 @@ def validate_structure(data: Any, schema: Any, path: str = "") -> List[str]:
             item_schema = schema[0]
             for i, item in enumerate(data):
                  errors.extend(validate_structure(item, item_schema, path=f"{path}[{i}]"))
+    elif isinstance(schema, (type, tuple)):
+        allowed = schema if isinstance(schema, tuple) else (schema,)
+        # bool is an int subclass in Python, but not a numeric speech field.
+        if type(data) not in allowed:
+            errors.append(f"{path}: Expected {'|'.join(t.__name__ for t in allowed)}, got {type(data).__name__}")
+        elif type(data) in (int, float) and not math.isfinite(data):
+            errors.append(f"{path}: Numeric value must be finite")
     
+    return errors
+
+def validate_documented_rules(data: Dict[str, Any]) -> List[str]:
+    """Additional rules from sections 3--7 of the schema documentation.
+
+    Call after structural validation. Missing optional fields remain allowed.
+    This is a bounded implementation of documented constraints, not a claim
+    of complete format coverage or semantic annotation correctness.
+    """
+    errors: List[str] = []
+    def error(path: str, message: str) -> None:
+        errors.append(f"{path}: {message}")
+    def ids(rows: List[Dict[str, Any]], key: str, path: str, positional: bool = False) -> set:
+        seen = set()
+        for i, row in enumerate(rows):
+            value = row.get(key)
+            if value is None or value == "":
+                error(f"{path}[{i}].{key}", "Identifier is required")
+                continue
+            if value in seen:
+                error(f"{path}[{i}].{key}", "Duplicate identifier")
+            if positional and value != i:
+                error(f"{path}[{i}].{key}", "Expected zero-based position")
+            seen.add(value)
+        return seen
+    def times(obj: Any, path: str = "") -> None:
+        if isinstance(obj, dict):
+            for key, value in obj.items():
+                loc = f"{path}.{key}" if path else key
+                if key in ("start", "end", "session_duration") and value not in (None, ""):
+                    if not re.fullmatch(r"\d{2}:[0-5]\d:[0-5]\d:\d{3}", value) or parse_time(value) is None:
+                        error(loc, "Expected HH:MM:SS:mmm")
+                times(value, loc)
+        elif isinstance(obj, list):
+            for i, value in enumerate(obj):
+                times(value, f"{path}[{i}]")
+    times(data)
+    if not data.get("session_id", "").strip():
+        error("session_id", "Nonempty identifier required")
+    if data.get("session_date"):
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", data["session_date"]):
+                raise ValueError()
+            datetime.strptime(data["session_date"], "%Y-%m-%d")
+        except ValueError:
+            error("session_date", "Expected valid YYYY-MM-DD date")
+    if "sample_rate" in data and data["sample_rate"] <= 0:
+        error("sample_rate", "Expected positive sample rate")
+    speakers = data.get("speakers", [])
+    speaker_ids = ids(speakers, "speaker_id", "speakers")
+    for i, s in enumerate(speakers):
+        if s.get("gender") not in (None, "", "male", "female", "other"):
+            error(f"speakers[{i}].gender", "Unknown gender category")
+        if s.get("age_group") not in (None, "", "adult", "child"):
+            error(f"speakers[{i}].age_group", "Unknown age group")
+        if s.get("age") is not None and s["age"] < 0:
+            error(f"speakers[{i}].age", "Age must be nonnegative")
+    sources = {"none", "human", "machine", "machine_with_partial_human_review", "machine_with_full_human_review"}
+    for key, value in data.get("metadata", {}).items():
+        if value == "":
+            continue  # Existing optional placeholders; absence is not a negative observation.
+        if key in ("text_annotation_source", "phoneme_annotation_source") and value not in sources:
+            error("metadata." + key, "Unknown annotation source")
+        if key in ("text_coverage", "phoneme_coverage") and value not in {"none", "partial", "full"}:
+            error("metadata." + key, "Unknown coverage category")
+    turns = data.get("turns", [])
+    ids(turns, "turn_index", "turns", True)
+    ids(turns, "utt_id", "turns")
+    for i, turn in enumerate(turns):
+        path = f"turns[{i}]"
+        if turn.get("speaker_id") not in speaker_ids:
+            error(path + ".speaker_id", "Does not resolve to a listed speaker")
+        words = turn.get("word_alignments", [])
+        ids(words, "word_index", path + ".word_alignments", True)
+        for j, word in enumerate(words):
+            phones = word.get("phonemes", [])
+            ids(phones, "phone_index", path + f".word_alignments[{j}].phonemes", True)
+            previous = None
+            for phone in phones:
+                start, end = parse_time(phone.get("start")), parse_time(phone.get("end"))
+                if start is not None and end is not None:
+                    if previous is not None and (start < previous[0] or end < previous[1]):
+                        error(path + f".word_alignments[{j}].phonemes", "Phone boundaries must be monotonic")
+                    previous = (start, end)
+        for event_type in ("mispronunciations", "behavioral_events"):
+            for j, event in enumerate(turn.get(event_type, [])):
+                loc = path + f".{event_type}[{j}]"
+                errors.extend(validate_time_range(event.get("start"), event.get("end"), loc))
+                errors.extend(check_containment(turn.get("start"), turn.get("end"), event.get("start"), event.get("end"), loc))
+                if event_type == "mispronunciations":
+                    wi, pi = event.get("word_index"), event.get("phone_index")
+                    if wi is not None and not 0 <= wi < len(words):
+                        error(loc + ".word_index", "Does not resolve to a word")
+                    if pi is not None and (wi is None or not 0 <= wi < len(words) or not 0 <= pi < len(words[wi].get("phonemes", []))):
+                        error(loc + ".phone_index", "Does not resolve to a phone")
+    return errors
+
+
+def validate_record(data: Any, mode: str = "full") -> List[str]:
+    errors = validate_structure(data, ONEVOICE_SCHEMA)
+    if errors:
+        return errors
+    errors += validate_mandatory_fields(data) + validate_content_presence(data)
+    if mode == "full":
+        errors += validate_temporal_logic(data) + validate_documented_rules(data)
     return errors
 
 def validate_temporal_logic(data: Dict[str, Any]) -> List[str]:
@@ -334,7 +448,7 @@ def main():
     parser = argparse.ArgumentParser(description="OneVoice JSON Validator")
     parser.add_argument("json_file", help="Path to the JSON file to validate")
     parser.add_argument("--mode", choices=["structure", "full"], default="full", 
-                        help="Validation mode. 'structure' checks keys only (ignoring types slightly, but checking containment). 'full' runs all checks including temporal logic.")
+                        help="'structure' checks keys, types, required fields and content; 'full' also checks time, identifiers, references and enumerations.")
     
     args = parser.parse_args()
 
@@ -347,21 +461,7 @@ def main():
 
     print(f"Validating {args.json_file}...")
     
-    structure_errors = validate_structure(data, ONEVOICE_SCHEMA)
-    temporal_errors = []
-    
-    if args.mode == "full":
-        temporal_errors = validate_temporal_logic(data)
-
-    all_errors = structure_errors + temporal_errors
-    
-    # Mandatory field check
-    mandatory_errors = validate_mandatory_fields(data)
-    all_errors.extend(mandatory_errors)
-    
-    # Content presence check
-    content_errors = validate_content_presence(data)
-    all_errors.extend(content_errors)
+    all_errors = validate_record(data, args.mode)
 
     if all_errors:
         print("Validation FAILED with the following errors:")
