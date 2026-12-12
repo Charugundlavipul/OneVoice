@@ -142,6 +142,10 @@ def check_containment(parent_start: str, parent_end: str, child_start: str, chil
     
     if p_end and c_end and c_end > p_end:
         errors.append(f"{path}: Child end ({child_end}) is after parent end ({parent_end})")
+    if p_end and c_start and c_start > p_end:
+        errors.append(f"{path}: Child start ({child_start}) is after parent end ({parent_end})")
+    if p_start and c_end and c_end < p_start:
+        errors.append(f"{path}: Child end ({child_end}) is before parent start ({parent_start})")
         
     return errors
 

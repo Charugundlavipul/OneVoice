@@ -21,7 +21,7 @@ remain accepted for compatibility with existing converter placeholders. Times
 use the original clock-style parser and are limited to less than 24 hours.
 Unknown keys remain forbidden; no extension or migration mechanism is added.
 
-The 37 targeted conformance controls contain six positive and 31 negative cases:
+The 38 targeted conformance controls contain six positive and 32 negative cases:
 
 ```bash
 python -m unittest discover -s tests -p 'test_schema_conformance.py' -v

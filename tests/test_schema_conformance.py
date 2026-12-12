@@ -71,6 +71,7 @@ def cases():
     add('reversed_word',False,lambda x: word(x).update(start='00:00:00:950'))
     add('short_timestamp',False,lambda x: turn(x).update(start='0:0:0:0'))
     add('event_outside_turn',False,lambda x: turn(x).update(behavioral_events=[{'type':'cough','start':'00:00:01:500','end':'00:00:01:600'}]))
+    add('instantaneous_event_outside_turn',False,lambda x: turn(x).update(behavioral_events=[{'type':'cough','start':'00:00:01:500','end':None}]))
     add('dangling_event_word',False,lambda x: turn(x).update(mispronunciations=[{'type':'deletion','word_index':9,'target_phone':'k'}]))
     add('dangling_event_phone',False,lambda x: turn(x).update(mispronunciations=[{'type':'deletion','word_index':0,'phone_index':9,'target_phone':'k'}]))
     add('missing_event_type',False,lambda x: turn(x).update(behavioral_events=[{'start':'00:00:00:500','end':None}]))
