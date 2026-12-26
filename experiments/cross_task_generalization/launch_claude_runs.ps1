@@ -1,9 +1,9 @@
 # launch_claude_runs.ps1
 # Launches all 6 cross-task generalization experiment runs for Claude Haiku in parallel.
-# Uses claude-haiku-4-20250514 (fastest & smallest Claude model).
+# Uses claude-haiku-4-5-20251001.
 
 $ErrorActionPreference = "Continue"
-$ProjectRoot = "c:\Users\charu\OneDrive\Desktop\transcription_project"
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $LogDir = "$ProjectRoot\experiments\cross_task_generalization\runs\launch_logs"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 

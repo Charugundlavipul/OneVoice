@@ -1,132 +1,55 @@
 # OneVoice
 
-## What OneVoice Is
-OneVoice is a unified intermediate representation (IR) for speech-processing pipelines.  
-It gives all tools and agents one shared JSON format for a session so data can move between stages without losing structure.
+OneVoice is an intermediate representation for speech processing. A JSON session
+keeps the recording, speakers, transcript layers, and annotations together.
+A tool can identify a turn by its utterance ID, locate a word within that turn,
+and follow a pronunciation annotation to the corresponding phone.
 
-Core goals:
+## Try the two example sessions
 
-- keep stable identifiers across artifacts
-- preserve multiple transcript layers in one place
-- attach optional word/phone alignments when available
-- keep annotation provenance and coverage explicit
-- support validator-driven quality checks before downstream use
+Run these commands from the repository root with Python 3.10 or later.
+Conversion and validation use the standard library and run offline.
 
-## Repository Structure
-- `reference_toolkit/`: folder-driven conversion pipeline that builds OneVoice JSON from audio + annotations
-- `experiments/uxssd_setup/`: experimental setup comparing agnostic handoff vs OneVoice handoff
-- `json_structure.json`: concise field map of the OneVoice record
-- `validate_onevoice.py`: schema/consistency validator
-- `.env.example`: environment template for OpenAI-based experiment runs
-
-## OneVoice Toolkit
-The toolkit is designed to be low-friction: you drop files into fixed folders and convert them into session records.
-
-Reference conversion command:
-
-```powershell
-python reference_toolkit/convert_to_onevoice.py `
-  --root reference_toolkit `
-  --speaker-details reference_toolkit/templates/speaker_details.csv `
-  --dataset-metadata reference_toolkit/templates/dataset_metadata.json `
-  --out reference_toolkit/output `
-  --validate `
-  --validator validate_onevoice.py
+```sh
+python reference_toolkit/convert_to_onevoice.py --validate --out local-output
 ```
 
-Output:
+The converter writes one file per session and a combined `local-output/all.jsonl`.
+The first example contains one speaker and one turn. The second contains three
+speakers and six turns. The [conversion guide](reference_toolkit/README.md)
+describes how to prepare new sessions.
 
-- `reference_toolkit/output/sessions/<session_id>.json`
-- `reference_toolkit/output/all.jsonl`
+## Record format and validation
 
-See `reference_toolkit/README.md` for full folder layout and matching rules.
+The [field map](json_structure.json) shows the nesting of turns, words, phones,
+and events. The [schema documentation](OneVoice_Json_Structure_Documenatation.docx)
+defines fields, allowed values, and relationships across the record.
 
-## OneVoice JSON Structure
-The record format is documented in `json_structure.json`.
+The converter and experiment runners use `validate_onevoice.py`. It checks
+record structure, required fields, and the presence of audio or transcript
+content. Full validation also checks turn boundaries against session duration,
+word intervals against turns, and phone intervals against words.
 
-Top-level fields:
+To validate an existing session independently, run the following command.
 
-- `session_id`, `session_date`
-- `audio_file_path`, `audio_format`, `sample_rate`, `session_duration`
-- `speakers[]`
-- `turns[]`
-- `metadata`
-
-Per-turn design:
-
-- transcript layers: `reference_transcript`, `orthographic_transcript`, `phonetic_transcript`, `ipa_transcript`, `raw_transcript`, `phoneme_reference`
-- timing: `start`, `end`
-- alignments: `word_alignments[].phonemes[]`
-- optional event annotations: `mispronunciations[]`, `behavioral_events[]`
-
-Metadata design:
-
-- dataset identity: `dataset_name`, `dataset_split`
-- text provenance/coverage
-- phoneme provenance/coverage
-
-This allows the same schema to represent fully aligned sessions and partially annotated sessions without ambiguity.
-
-## Validator
-`validate_onevoice.py` enforces structural and temporal consistency and catches common integration errors.
-
-Checks include:
-
-- schema structure and unknown-key detection
-- time format and interval validity (`start < end`)
-- containment (`phoneme` inside `word`, `word` inside `turn`)
-- mandatory fields (for example `session_id`, `turn_index`, `utt_id`, `speaker_id`)
-- content presence (at least audio path or non-empty transcript content)
-
-Run:
-
-```powershell
-python validate_onevoice.py path/to/file.json --mode structure
-python validate_onevoice.py path/to/file.json --mode full
+```sh
+python validate_onevoice.py local-output/sessions/demo_session_002.json
 ```
 
-## Experiment Results
-The UXSSD experiment compares:
+## Research results
 
-- `Exp1`: OneVoice-agnostic multi-agent extraction
-- `Exp2`: OneVoice JSON handoff with validator-in-loop repair
+The study compares implicit handoff, OneVoice, and OneVoice with repair for three
+models. The [evaluation reports](experiments/paper_results/README.md) contain
+the results for both tasks and explain how to read the metrics.
 
-Reported setup:
+| Task | Material | Results |
+| --- | --- | --- |
+| Event aggregation | 15 UXSSD bundles with 280 utterances | [Precision, recall, F1, and count error](experiments/paper_results/uxssd.csv) |
+| Temporal linking | 200 TIMIT utterances from 40 speakers | [Counts, word links, and boundary error](experiments/paper_results/timit.csv) |
 
-- 15 gold bundles, 5 speakers
-- total gold events: 206 (`94` mispronunciations, `112` behavioral)
-- model: `gpt-5-mini`
-
-Count-based proxy results:
-
-| Event Type | System | Precision | Recall | F1 |
-|---|---|---:|---:|---:|
-| Mispronunciation | Exp1 | 1.000 | 0.128 | 0.226 |
-| Mispronunciation | Exp2 | 0.864 | 0.809 | 0.835 |
-| Behavioral | Exp1 | 0.595 | 0.393 | 0.473 |
-| Behavioral | Exp2 | 0.978 | 0.795 | 0.877 |
-| Overall | Exp1 | 0.651 | 0.272 | 0.384 |
-| Overall | Exp2 | 0.922 | 0.801 | 0.857 |
-
-Total event-count MAE:
-
-- Exp1: `10.00`
-- Exp2: `3.00`
-
-Summary:
-
-- overall F1 improves from `0.384` to `0.857` (`+0.473`)
-- MAE drops by `70.0%`
-- validator-mediated OneVoice handoff is substantially more stable than agnostic handoff
-
-## Environment
-For experiment scripts that call OpenAI:
-
-1. Copy `.env.example` to `.env`
-2. Set `OPENAI_API_KEY` in your shell
-
-PowerShell example:
-
-```powershell
-$env:OPENAI_API_KEY = "your_openai_api_key_here"
-```
+The [UXSSD scripts](experiments/uxssd_setup/README.md) and
+[cross-task scripts](experiments/cross_task_generalization/README.md)
+describe local data preparation and evaluation. The reports contain aggregate
+metrics. The corpora, individual annotations, model exchanges, and run logs
+are excluded. Recomputing scores from individual predictions requires access to
+those records. Hosted model runs are optional and may incur charges.

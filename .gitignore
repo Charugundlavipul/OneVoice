@@ -1,20 +1,36 @@
-# Python
+# Python and local credentials
 __pycache__/
 *.py[cod]
-
-# Local environment
-.env
 .venv/
 venv/
+.env
+.env.*
+!.env.example
 
-# Generated experiment artifacts
-experiments/uxssd_setup/runs/
-experiments/uxssd_setup/gold_labels/templates/
-experiments/uxssd_setup/experiment1_agnostic_manifest.jsonl
-experiments/uxssd_setup/experiment2_onevoice_manifest.jsonl
-experiments/uxssd_setup/selected_bundles*.csv
-experiments/uxssd_setup/selected_utterances*.csv
-experiments/uxssd_setup/*proxy_targets*.csv
-experiments/cross_task_generalization/runs/
-experiments/cross_task_generalization/reports/
-experiments/cross_task_generalization/gold/task1_uxssd/
+# Local copies of corpora and new conversions
+/ultrasuite/
+/TIMIT/
+/CHILDES/
+/local-output/
+
+# Keep only the two bundled sessions and the input guidance under version control.
+/reference_toolkit/input/*/*
+!/reference_toolkit/input/*/README.md
+!/reference_toolkit/input/*/demo_session_001.*
+!/reference_toolkit/input/*/demo_session_002.*
+/reference_toolkit/output/sessions/*
+!/reference_toolkit/output/sessions/demo_session_001.json
+!/reference_toolkit/output/sessions/demo_session_002.json
+
+# Private inputs, annotations, predictions and logs. The aggregate results
+# in experiments/paper_results/ are independent of these working directories.
+/experiments/legacy/
+/experiments/uxssd_setup/runs/
+/experiments/uxssd_setup/gold_labels/templates/
+/experiments/uxssd_setup/*.csv
+/experiments/uxssd_setup/*.jsonl
+/experiments/uxssd_setup/EXPERIMENT_REPORT_FOR_PAPER.md
+/experiments/cross_task_generalization/runs/
+/experiments/cross_task_generalization/reports/
+/experiments/cross_task_generalization/manifests/
+/experiments/cross_task_generalization/gold/

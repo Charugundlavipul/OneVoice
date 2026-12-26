@@ -185,6 +185,14 @@ def validate_structure(data: Any, schema: Any, path: str = "") -> List[str]:
     
     return errors
 
+def _object_items(rows: Any):
+    """Skip malformed entries already reported by validate_structure."""
+    if isinstance(rows, list):
+        for index, row in enumerate(rows):
+            if isinstance(row, dict):
+                yield index, row
+
+
 def validate_temporal_logic(data: Dict[str, Any]) -> List[str]:
     """
     Performs specific temporal consistency checks.
@@ -195,7 +203,7 @@ def validate_temporal_logic(data: Dict[str, Any]) -> List[str]:
     session_duration = data.get("session_duration")
     
     if "turns" in data:
-        for t_idx, turn in enumerate(data["turns"]):
+        for t_idx, turn in _object_items(data["turns"]):
             t_path = f"turns[{t_idx}]"
             t_start = turn.get("start")
             t_end = turn.get("end")
@@ -214,7 +222,7 @@ def validate_temporal_logic(data: Dict[str, Any]) -> List[str]:
                      errors.append(f"{t_path}: Turn end ({t_end}) exceeds session duration ({session_duration})")
 
             if "word_alignments" in turn:
-                for w_idx, word in enumerate(turn["word_alignments"]):
+                for w_idx, word in _object_items(turn["word_alignments"]):
                     w_path = f"{t_path}.word_alignments[{w_idx}]"
                     w_start = word.get("start")
                     w_end = word.get("end")
@@ -226,7 +234,7 @@ def validate_temporal_logic(data: Dict[str, Any]) -> List[str]:
                     errors.extend(check_containment(t_start, t_end, w_start, w_end, w_path))
                     
                     if "phonemes" in word:
-                        for p_idx, phone in enumerate(word["phonemes"]):
+                        for p_idx, phone in _object_items(word["phonemes"]):
                             p_path = f"{w_path}.phonemes[{p_idx}]"
                             p_start = phone.get("start")
                             p_end = phone.get("end")
@@ -347,21 +355,12 @@ def main():
 
     print(f"Validating {args.json_file}...")
     
-    structure_errors = validate_structure(data, ONEVOICE_SCHEMA)
-    temporal_errors = []
-    
-    if args.mode == "full":
-        temporal_errors = validate_temporal_logic(data)
-
-    all_errors = structure_errors + temporal_errors
-    
-    # Mandatory field check
-    mandatory_errors = validate_mandatory_fields(data)
-    all_errors.extend(mandatory_errors)
-    
-    # Content presence check
-    content_errors = validate_content_presence(data)
-    all_errors.extend(content_errors)
+    all_errors = validate_structure(data, ONEVOICE_SCHEMA)
+    if isinstance(data, dict):
+        if args.mode == "full":
+            all_errors.extend(validate_temporal_logic(data))
+        all_errors.extend(validate_mandatory_fields(data))
+        all_errors.extend(validate_content_presence(data))
 
     if all_errors:
         print("Validation FAILED with the following errors:")

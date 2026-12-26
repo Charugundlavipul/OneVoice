@@ -1,0 +1,10 @@
+model,workflow,count_precision,count_recall,count_f1,word_link_accuracy,missing_word_index_rate,boundary_error_ms
+GPT-5 mini,Implicit handoff,0.908,0.800,0.851,0.819,0.164,194.45
+GPT-5 mini,OneVoice,0.978,0.823,0.894,0.864,0.205,155.56
+GPT-5 mini,OneVoice with repair,0.969,0.906,0.936,0.945,0.201,99.63
+GPT-5.4 mini,Implicit handoff,0.542,0.604,0.571,0.595,0.192,478.61
+GPT-5.4 mini,OneVoice,0.762,0.345,0.475,0.765,0.367,415.14
+GPT-5.4 mini,OneVoice with repair,0.618,0.558,0.586,0.755,0.204,352.35
+Claude Haiku 4.5,Implicit handoff,0.668,0.589,0.626,0.586,0.204,571.98
+Claude Haiku 4.5,OneVoice,0.805,0.431,0.561,0.629,0.213,549.04
+Claude Haiku 4.5,OneVoice with repair,0.759,0.638,0.693,0.730,0.160,431.29

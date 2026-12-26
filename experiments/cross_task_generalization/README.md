@@ -1,119 +1,63 @@
-# Cross-Task Generalization Experiments
+# Cross-task experiments
 
-This folder is the new rebuttal-stage experiment setup. The legacy UXSSD experiment has been archived at:
+The [study reports](../paper_results/README.md) cover UXSSD event aggregation
+and TIMIT temporal linking. The directory names preserve the task numbers used
+by the original scripts.
 
-```text
-experiments/legacy/uxssd_setup
+| Directory | Purpose |
+| --- | --- |
+| `common/` | Shared input and output functions, model clients, metrics, and validation |
+| `configs/` and `schemas/` | Example settings and output formats |
+| `task1_uxssd/` | Adapter for a separate archive of earlier UXSSD runs |
+| `task2_childes/` | Additional CHAT processing and evaluation scripts |
+| `task3_timit/` | TIMIT alignment parsing, event extraction, and scoring |
+
+The condition names are `c0` for implicit handoff, `c1` for OneVoice, and
+`c2` for OneVoice with repair. The [UXSSD scripts](../uxssd_setup/README.md)
+use separate workflow labels. The CHILDES task is outside the two reported
+comparisons.
+
+## Local preparation
+
+Run from the repository root. The TIMIT manifest builder expects a local
+corpus copy with text, word, and phone annotations. Use the corpus root
+containing the training and test splits.
+
+```sh
+python experiments/cross_task_generalization/task3_timit/build_manifest.py --root TIMIT
 ```
 
-The new setup evaluates the same three-condition design across tasks:
+This command computes duration thresholds on the training split and builds
+test bundles for 40 speakers with five utterances each. It writes to
+`manifests/`. The [study thresholds](../paper_results/task3_timit_thresholds.json)
+are stored separately so a new run leaves them intact.
 
-- `c0`: implicit agent-defined handoff
-- `c1`: OneVoice intermediate representation without validator repair
-- `c2`: OneVoice intermediate representation with validator repair
+`prepare_setup.py` also requires local CHILDES data. Its default CHAT manifest
+differs from the enhanced manifest expected by the Task 2 runner. Set
+`--manifest` explicitly when using a different input. `validate_setup.py`
+additionally expects local reference labels for both tasks. The adapter in
+`task1_uxssd/` reads a separate legacy archive, which is excluded here.
 
-The actual model runs are not launched by setup scripts unless explicitly requested.
+## Running and scoring
 
-## Layout
+The first command prints the configured commands. The second exercises the
+TIMIT runner with a locally prepared manifest and no hosted model calls.
 
-```text
-experiments/cross_task_generalization/
-  common/              shared IO, metrics, validators, OpenAI runner, run utilities
-  configs/             documented experiment settings
-  schemas/             final output JSON schemas
-  task1_uxssd/         adapter for archived UXSSD results
-  task2_childes/       CHILDES parser, manifest builder, prompts, runner, evaluator
-  task3_timit/         TIMIT parser, manifest builder, prompts, runner, evaluator
-  manifests/           generated manifest JSONL files
-  gold/                gold label files and TIMIT calibration thresholds
-  runs/                run artifacts
-  reports/             setup validation and summary reports
-```
-
-## Prepare Data
-
-Build Task 2 and Task 3 manifests:
-
-```bash
-python experiments/cross_task_generalization/prepare_setup.py
-```
-
-Export the archived Task 1 UXSSD summary:
-
-```bash
-python experiments/cross_task_generalization/task1_uxssd/adapter.py
-```
-
-Validate setup without API calls:
-
-```bash
-python experiments/cross_task_generalization/validate_setup.py
-```
-
-The Task 2 runner defaults to the enhanced CHILDES manifest set.
-
-## Dry Runs
-
-Create run artifacts without calling OpenAI:
-
-```bash
-python experiments/cross_task_generalization/run_all.py --dry-run --execute --max-records 1
-```
-
-## Model Runs
-
-Print the full command list without launching:
-
-```bash
+```sh
 python experiments/cross_task_generalization/run_all.py
+python experiments/cross_task_generalization/task3_timit/run.py --condition c2 --dry-run --max-records 1
 ```
 
-Launch selected real runs:
+Live runs transmit inputs to a model provider and may incur charges. They
+require permission to send the data and the appropriate client package and
+credentials. The PowerShell launchers start multiple live runs.
 
-```bash
-python experiments/cross_task_generalization/task2_childes/run.py --condition c2 --model gpt-5-mini
-python experiments/cross_task_generalization/task3_timit/run.py --condition c2 --model gpt-5-mini
-```
+The TIMIT evaluator takes `--gold-dir` and `--pred-run`. It looks for a
+`*.gold.json` reference and the corresponding prediction in each bundle
+directory. Check the number of matched bundles before interpreting the results.
+The evaluator skips unmatched references. Its output contains per-bundle
+metrics. The study uses pooled counts as described in the
+[metric definitions](../paper_results/README.md).
 
-Launch all configured Task 2 and Task 3 runs:
-
-```bash
-python experiments/cross_task_generalization/run_all.py --execute
-```
-
-## Evaluation
-
-Evaluate a Task 2 run:
-
-```bash
-python experiments/cross_task_generalization/task2_childes/evaluate.py --pred-run experiments/cross_task_generalization/runs/<task2_run_dir>
-```
-
-Evaluate a Task 3 run:
-
-```bash
-python experiments/cross_task_generalization/task3_timit/evaluate.py --pred-run experiments/cross_task_generalization/runs/<task3_run_dir>
-```
-
-Summarize metric files:
-
-```bash
-python experiments/cross_task_generalization/summarize_results.py
-```
-
-## Rebuttal-Stage Design Choices
-
-- TIMIT thresholds are computed from a deterministic held-out `TRAIN` calibration subset and evaluated on `TEST`; thresholds are not fit on evaluation bundles.
-- Task 2 uses only reliable CHAT markers in the selected files: speaker tiers, repetition/repair markers, pause markers, non-speech markers, and overlap markers.
-- Task 3 reports event counts plus link and boundary metrics, not only aggregate count proxies.
-- C2 records validator logs and repair rounds for OneVoice intermediates.
-
-## Expected Paper Tables
-
-Use the generated metric CSV/JSON files to fill:
-
-- Task 2 table: speaker match, event count F1, event count MAE, event attribution
-- Task 3 table: event count F1, event count MAE, word-link accuracy, invalid link rate, boundary error
-- Validator diagnostic table: initial pass, final pass, mean repair attempts, remaining invalid
-
-Task 1 UXSSD remains an archived legacy result unless you decide to rerun it with the archived scripts.
+The working directories `manifests/`, `gold/`, `runs/`, and `reports/` are
+ignored by Git. Keep transcripts, annotations, logs, and model responses local.

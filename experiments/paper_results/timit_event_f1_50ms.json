@@ -1,0 +1,56 @@
+[
+  {
+    "model": "gpt-5-mini",
+    "condition": "c0",
+    "tolerance_ms": 50.0,
+    "tp": 3334,
+    "pred": 4219,
+    "gold": 4412,
+    "f1": 0.7725640134399259
+  },
+  {
+    "model": "gpt-5-mini",
+    "condition": "c2",
+    "tolerance_ms": 50.0,
+    "tp": 3921,
+    "pred": 4123,
+    "gold": 4412,
+    "f1": 0.918804920913884
+  },
+  {
+    "model": "gpt-5.4-mini",
+    "condition": "c0",
+    "tolerance_ms": 50.0,
+    "tp": 2129,
+    "pred": 5210,
+    "gold": 4412,
+    "f1": 0.4425275410517564
+  },
+  {
+    "model": "gpt-5.4-mini",
+    "condition": "c2",
+    "tolerance_ms": 50.0,
+    "tp": 2108,
+    "pred": 3985,
+    "gold": 4412,
+    "f1": 0.5020840776467786
+  },
+  {
+    "model": "claude-haiku-4-5-20251001",
+    "condition": "c0",
+    "tolerance_ms": 50.0,
+    "tp": 2077,
+    "pred": 3902,
+    "gold": 4412,
+    "f1": 0.49963916285783017
+  },
+  {
+    "model": "claude-haiku-4-5-20251001",
+    "condition": "c2",
+    "tolerance_ms": 50.0,
+    "tp": 2293,
+    "pred": 3710,
+    "gold": 4412,
+    "f1": 0.5646392514159074
+  }
+]

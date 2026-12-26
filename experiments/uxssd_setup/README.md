@@ -1,93 +1,48 @@
-# UXSSD Experiment Setup
+# UXSSD event aggregation
 
-This directory is the default UXSSD experiment setup used in the paper.
+The study groups 280 utterances into 15 bundles from five speakers. One agent
+identifies mispronunciations and another identifies behavioral events. A third
+agent combines their annotations. The [study reports](../paper_results/README.md)
+cover three handoff conditions and three models.
 
-Goal:
-- keep per-record proxy event counts in a controlled range:
-  - behavioral proxy in `[5, 10]`
-  - mispronunciation proxy in `[5, 10]`
-- keep a mixed profile of records:
-  - `mispronunciation_heavy` (mis > beh)
-  - `behavioral_heavy` (beh > mis)
-  - optional `balanced` (mis == beh)
-- build `15` records by default.
+This directory contains the selection and annotation tools and the original
+two runner entry points. The study's conditions use the labels `exp1`,
+`exp1b`, and `exp2b` in the reports. The earlier `exp2` runner is a separate
+configuration. Its scores should not be substituted for `exp2b`.
 
-## Build Manifests And CSVs
+## Local preparation
 
-```bash
+Run commands from the repository root. The selection script expects an
+authorized local copy of the data and the following derived inputs.
+
+- `ultrasuite/output/uxssd/all_utterances.jsonl` and the associated session files
+- `ultrasuite/uxssd_additional/uxssd/pronunciation_scores/uxssd-pronunciation-scores.csv`
+- `ultrasuite/uxssd_additional/uxssd/speaker_labels/TG/`
+
+```sh
 python experiments/uxssd_setup/build_experiment_manifests.py
 ```
 
-Outputs:
-- `experiments/uxssd_setup/selected_bundles.csv`
-- `experiments/uxssd_setup/selected_utterances.csv`
-- `experiments/uxssd_setup/experiment1_agnostic_manifest.jsonl`
-- `experiments/uxssd_setup/experiment2_onevoice_manifest.jsonl`
-- `experiments/uxssd_setup/mispronunciation_proxy_targets.csv`
-- `experiments/uxssd_setup/behavioral_proxy_targets.csv`
+The script selects candidate bundles using duration and proxy event counts.
+It writes selection tables, proxy targets, and two JSONL manifests. Proxy
+counts guide sampling. Human annotations supply the evaluation references.
 
-Optional range overrides:
+## Annotation and execution
 
-```bash
-python experiments/uxssd_setup/build_experiment_manifests.py \
-  --target-records 15 \
-  --min-beh 5 --max-beh 10 \
-  --min-mis 5 --max-mis 10 \
-  --max-overlap-ratio 0.55 \
-  --max-records-per-speaker 4
+The [annotation guide](gold_labels/README.md) describes the blank template,
+schema, and validation commands. Completed labels and the original per-bundle
+data are excluded. Generating blank templates does not recreate the study's
+annotations.
+
+After preparing local inputs, use the dry runs to check the two entry points.
+
+```sh
+python experiments/uxssd_setup/run_experiment1_agnostic.py --dry-run --max-records 1
+python experiments/uxssd_setup/run_experiment2_onevoice.py --dry-run --max-records 1
 ```
 
-## Human Annotation Templates
-
-Scaffold empty annotation templates:
-
-```bash
-python experiments/uxssd_setup/gold_labels/scaffold_annotation_templates.py \
-  --manifest experiments/uxssd_setup/experiment1_agnostic_manifest.jsonl \
-  --out-dir experiments/uxssd_setup/gold_labels/templates
-```
-
-Validate:
-
-```bash
-python experiments/uxssd_setup/gold_labels/validate_gold_labels.py \
-  experiments/uxssd_setup/gold_labels/templates
-```
-
-## Run Experiments
-
-Environment:
-
-1. Copy `.env.example` to `.env` at the repository root.
-2. Set your OpenAI API key:
-
-```bash
-OPENAI_API_KEY=your_openai_api_key_here
-```
-
-Experiment 1 (agnostic):
-
-```bash
-python experiments/uxssd_setup/run_experiment1_agnostic.py
-```
-
-Experiment 2 (OneVoice + validator):
-
-```bash
-python experiments/uxssd_setup/run_experiment2_onevoice.py
-```
-
-Default model:
-- `gpt-5-mini`
-
-Run outputs:
-- `experiments/uxssd_setup/runs/`
-
-## Refresh Comparison CSV
-
-```bash
-python experiments/uxssd_setup/refresh_counts_csv.py
-```
-
-Output:
-- `experiments/uxssd_setup/runs/event_counts_gold_exp1_exp2.csv`
+Omitting `--dry-run` sends data to a hosted model and may incur charges.
+Only use data cleared for that purpose. The live runners require the OpenAI
+client and a locally configured API key. With local labels and completed runs,
+`refresh_counts_csv.py` produces a comparison of the two earlier configurations.
+Keep all manifests, labels, responses, and counts for individual bundles local.

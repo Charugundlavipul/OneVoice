@@ -151,6 +151,7 @@ def parse_cha_utterances(cha_path: Path) -> List[Tuple[str, str]]:
 
     cur_spk = ""
     cur_text: List[str] = []
+    main_continuation = False
 
     def flush() -> None:
         nonlocal cur_spk, cur_text
@@ -165,11 +166,17 @@ def parse_cha_utterances(cha_path: Path) -> List[Tuple[str, str]]:
         line = raw.rstrip()
         if line.startswith("*"):
             flush()
+            main_continuation = True
             if ":" in line:
                 spk, txt = line[1:].split(":", 1)
                 cur_spk = clean(spk)
                 cur_text = [clean(txt)]
-        elif cur_spk and line and not line.startswith("%"):
+        elif line.startswith("@"):
+            flush()
+            main_continuation = False
+        elif line.startswith("%"):
+            main_continuation = False
+        elif main_continuation and cur_spk and line[:1].isspace():
             cur_text.append(clean(line))
 
     flush()
@@ -428,7 +435,7 @@ def build_turns_from_rttm(session_id: str, segs: List[Tuple[float, float, str]],
 def _strip_quotes(s: str) -> str:
     s = s.strip()
     if s.startswith('"') and s.endswith('"') and len(s) >= 2:
-        return s[1:-1]
+        return s[1:-1].replace('""', '"')
     return s
 
 
@@ -453,7 +460,7 @@ def parse_textgrid_any(content: str) -> Dict[str, List[Dict[str, Any]]]:
                 b = ib.group(1)
                 xmin_m = re.search(r"xmin\s*=\s*([0-9eE+\-.]+)", b)
                 xmax_m = re.search(r"xmax\s*=\s*([0-9eE+\-.]+)", b)
-                text_m = re.search(r'text\s*=\s*"([^"]*)"', b)
+                text_m = re.search(r'text\s*=\s*"((?:[^"]|"")*)"', b)
                 if not xmin_m or not xmax_m:
                     continue
                 try:
@@ -463,7 +470,7 @@ def parse_textgrid_any(content: str) -> Dict[str, List[Dict[str, Any]]]:
                     continue
                 if xmax < xmin:
                     xmin, xmax = xmax, xmin
-                intervals.append({"xmin": xmin, "xmax": xmax, "text": text_m.group(1).strip() if text_m else ""})
+                intervals.append({"xmin": xmin, "xmax": xmax, "text": text_m.group(1).replace('""', '"').strip() if text_m else ""})
             if intervals:
                 tiers[tier_name] = intervals
         if tiers:
@@ -548,7 +555,8 @@ def choose_tier(tiers: Dict[str, List[Dict[str, Any]]], keywords: List[str]) -> 
             if kw in lowered[name]:
                 return tiers[name]
 
-    return tiers[names[0]]
+    # A missing phone tier must not be replaced with words (or vice versa).
+    return []
 
 
 def textgrid_alignments(textgrid_path: Path) -> Dict[str, Any]:
@@ -745,7 +753,7 @@ def build_records(root: Path, speaker_csv: Path, metadata_json: Path, max_files:
         cha_file = choose_stem_match(session_id, cha_index, speaker_hint=path_hint)
         if cha_file:
             cha_utts = parse_cha_utterances(cha_file)
-            if cha_utts and (not segs) and len(cha_utts) > 1:
+            if cha_utts and (not segs):
                 turns = []
                 for i, (spk_code, utt_text) in enumerate(cha_utts):
                     turns.append(
@@ -760,6 +768,9 @@ def build_records(root: Path, speaker_csv: Path, metadata_json: Path, max_files:
                             "orthographic_transcript": utt_text,
                         }
                     )
+                if len(turns) == 1 and wav_dur is not None:
+                    turns[0]["start"] = "00:00:00:000"
+                    turns[0]["end"] = seconds_to_timestamp(wav_dur)
 
         transcript_lines: List[str] = []
         tr_file = choose_stem_match(session_id, tr_index, speaker_hint=path_hint)

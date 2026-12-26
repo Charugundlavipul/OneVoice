@@ -3,7 +3,7 @@
 # Each run is a separate background job with its own log file.
 
 $ErrorActionPreference = "Continue"
-$ProjectRoot = "c:\Users\charu\OneDrive\Desktop\transcription_project"
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $LogDir = "$ProjectRoot\experiments\cross_task_generalization\runs\launch_logs"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
